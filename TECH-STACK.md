@@ -80,7 +80,7 @@ password: "${DB_PASSWORD}"
 | DECIMAL(40,18) | 金额，18 位小数够所有币种 |
 | TIMESTAMPTZ | UTC 存储，前端转时区 |
 | 乐观锁 version | 余额并发控制 |
-| 唯一索引 | tx_hash / address / external_ref 幂等 |
+| 唯一索引 | 业务键幂等（哈希/地址/外部引用） |
 | golang-migrate | 成对 up/down 迁移文件 |
 
 **状态机设计（三项目通用模式）：**

@@ -1,6 +1,6 @@
-# Payfin 技术架构
+# Payfin 特有技术
 
-> 商户支付网关 — 三服务架构中的「商户账本 + 支付订单」层
+> Payfin（支付网关）特有的技术实现。通用 Go 后端基础见 [TECH-STACK.md](TECH-STACK.md)。
 
 ## 一、三服务架构中的定位
 
@@ -37,7 +37,7 @@ payfin/
 │   └── migrate/    # golang-migrate 数据库迁移
 ├── internal/
 │   ├── config/     # Viper 配置 + ${ENV:-default} 展开
-│   ├── model/      # 16 个 GORM 实体
+│   ├── model/      # GORM 实体与枚举
 │   ├── handler/    # merchant / payment / admin / settlement / custody / web
 │   ├── service/    # merchant / payment / callback / settlement / admin / custody
 │   ├── repository/ # merchant / payment / balance / admin
@@ -45,7 +45,7 @@ payfin/
 │   ├── pkg/        # crypto(AES) / hdwallet / errcode / response
 │   ├── custody/    # custody-service HMAC 客户端
 │   └── router/     # 路由注册 + 依赖注入
-├── migrations/     # 6 个 migration（16 张表）
+├── migrations/     # golang-migrate 迁移
 ├── templates/      # Go html/template 页面（H5 支付 + 管理/商户后台）
 ├── config/config.yaml
 └── docker-compose.yml  # PostgreSQL + Redis + API
@@ -66,55 +66,23 @@ Middleware   Pkg (纯工具)
 | Repository | GORM CRUD、Redis 操作 | 无业务逻辑 |
 | Model | 表结构映射、枚举类型 | decimal 金额、UTC 时间 |
 
-## 四、数据模型（16 张表）
+## 四、核心流程
 
-### 商户域
-
-| 表 | 核心字段 | 说明 |
-|----|---------|------|
-| merchants | fee_rate, min_settlement, status, review_* | 商户 + 审核 |
-| merchant_api_keys | api_key, secret_key(AES加密) | HMAC 凭证 |
-| merchant_balances | available, frozen, version | 乐观锁余额 |
-| transaction_logs | type, amount, before/after | 余额变动流水 |
-| admin_users | username, password_hash(bcrypt) | 管理后台账号 |
-
-### 支付域
-
-| 表 | 核心字段 | 说明 |
-|----|---------|------|
-| coins | symbol, chain, network, contract_address, decimals | 币种注册表（与 custody 对齐） |
-| payment_orders | merchant_order_id, payment_token, status, payment_address | 支付订单 |
-| deposit_addresses | address → merchant_id, coin_id | 地址归属映射 |
-| deposit_records | tx_hash(唯一), amount, block_number, confirmations | 充值记录 |
-| payment_addresses | private_key_enc, status | 本地地址池（legacy，已由 custody 接管） |
-| callback_logs | attempt, status, request/response | 回调日志 |
-| fee_records | fee_rate, fee_amount | 手续费记录 |
-
-### 结算域
-
-| 表 | 核心字段 | 说明 |
-|----|---------|------|
-| settlements | amount, fee, to_address, status | 结算单 |
-| settlement_items | settlement_id, order_id | 结算明细 |
-| scan_cursors | chain, last_block | 扫描游标（legacy，扫描已由 custody 接管） |
-
-## 五、核心流程
-
-### 5.1 订单创建（地址经 custody 分配）
+### 4.1 订单创建（地址经 custody 分配）
 
 ```
 商户后端 ──HMAC──▶ POST /api/v1/payment/order/create
                         │
-                        ├─ 币种查找（coins 表，symbol 与 custody 对齐）
+                        ├─ 币种查找（symbol 与 custody 对齐）
                         ├─ 幂等检查（merchant_order_id）
                         ├─ Custody.AllocateAddress(coin, "order:{mid}:{oid}")
                         │     └─ custody 幂等分配池内地址
-                        ├─ 生成本地映射 deposit_addresses
+                        ├─ 生成本地地址归属映射
                         ├─ 生成 payment_token（48 位随机 hex）
                         └─ 返回 payment_url = /pay/{token}
 ```
 
-### 5.2 充值入账（custody webhook 驱动）
+### 4.2 充值入账（custody webhook 驱动）
 
 ```
 custody 扫描到账（12 确认）
@@ -126,17 +94,17 @@ POST /api/v1/custody/webhook   (HMAC-SHA256(body) 验签)
 ApplyDeposit
   ├─ 地址找商户（精确匹配 → 忽略大小写回退）
   ├─ tx_hash 幂等检查
-  ├─ 创建 deposit_record (pending)
+  ├─ 创建充值记录 (pending)
   └─ ProcessDeposit（事务 + 乐观锁）
        ├─ deposit → credited
-       ├─ merchant_balances.available += amount
-       ├─ transaction_logs 流水
-       ├─ fee_records 手续费（商户费率）
+       ├─ 商户余额入账
+       ├─ 余额变动流水
+       ├─ 手续费记账（商户费率）
        ├─ 匹配订单 → paid + tx_hash
        └─ NotifyPaymentSuccess → 商户 webhook（HMAC 签名 + 8 次重试）
 ```
 
-### 5.3 结算出款（审批驱动 custody）
+### 4.3 结算出款（审批驱动 custody）
 
 ```
 商户 ──HMAC──▶ POST /payment/settlement/apply
@@ -158,7 +126,7 @@ custody 出款 webhook（signed/broadcast/confirmed/failed）
           └─ failed → rejected + 备注
 ```
 
-## 六、认证体系（三套并行）
+## 五、认证体系（三套并行）
 
 | 通道 | 方式 | 用途 |
 |------|------|------|
@@ -169,7 +137,7 @@ custody 出款 webhook（signed/broadcast/confirmed/failed）
 | Custody Webhook | HMAC-SHA256(body) 验签 | 接收 custody 通知 |
 | H5 支付页 | 无认证（payment_token 能力令牌） | `/pay/:token` 公开 |
 
-## 七、安全设计要点
+## 六、安全设计要点
 
 | 要点 | 实现 |
 |------|------|
@@ -179,9 +147,9 @@ custody 出款 webhook（signed/broadcast/confirmed/failed）
 | 防重放 | nonce Redis SetNX 5min + 时间戳窗口 ±5min |
 | 防扫描 | payment_token 48 位随机 hex（枚举空间 2^192） |
 | 状态机 | 结算终态保护，审批前置校验 |
-| 双通道防重 | tx_hash 唯一索引（scanner 与 webhook 双通道幂等） |
+| 双通道防重 | 链上扫描与 webhook 双通道幂等 |
 
-## 八、与 Custody 的契约
+## 七、与 Custody 的契约
 
 | 调用 | 端点 | 签名 | 幂等键 |
 |------|------|------|--------|
@@ -191,7 +159,7 @@ custody 出款 webhook（signed/broadcast/confirmed/failed）
 | 充值通知 | ← POST /api/v1/custody/webhook | HMAC(body) | tx_hash |
 | 出款通知 | ← 同上 | HMAC(body) | external_ref + 状态机 |
 
-## 九、技术栈
+## 八、技术栈
 
 | 组件 | 选型 |
 |------|------|
@@ -207,11 +175,11 @@ custody 出款 webhook（signed/broadcast/confirmed/failed）
 | 前端 | Go html/template 服务端渲染（无 SPA 构建链） |
 | 部署 | Docker 多阶段构建（alpine，非 root） |
 
-## 十、Roadmap 与演进
+## 九、Roadmap 与演进
 
 | 项 | 状态 | 说明 |
 |----|------|------|
 | 本地链上扫描 | 已废弃 | scanner 进程和 hdwallet/地址池代码保留，由 custody 接管 |
 | 多链 | TRON/BSC/ETH 全链路 | Polygon 配置就绪待接入 |
-| 结算明细 API | 待实现 | settlement_items 表已建 |
+| 结算明细 API | 待实现 | 明细记录已建 |
 | 前端框架 | Go template | 如复杂度上升可迁移 Vue 3 |

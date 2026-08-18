@@ -63,7 +63,7 @@ TronGrid 轮询（3s）
 
 | 机制 | 说明 |
 |------|------|
-| DB 游标 | scan_cursors 表持久化，重启断点续扫 |
+| DB 游标 | 游标持久化，重启断点续扫 |
 | 幂等 | tx_hash 唯一索引，重复推送直接跳过 |
 | 地址状态 | 充值后标记 used（供归集使用） |
 
@@ -103,7 +103,7 @@ pending_approval（大额）──approve──► pending
 | 风控 | 实现 |
 |------|------|
 | 大额审批 | coin.approval_threshold，超过强制人工 |
-| 黑名单 | blocked_addresses 表，提现前拦截 |
+| 黑名单 | 提现目标地址拦截 |
 | 频次 | 每 client 24h 100 笔 |
 | 冷却 | 同 external_ref 5 分钟 |
 | 限额 | 每日金额限额 |

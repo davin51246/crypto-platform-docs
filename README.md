@@ -38,7 +38,7 @@
 | [EXCHANGE-FEATURES.md](EXCHANGE-FEATURES.md) | Exchange 功能列表（账户/钱包/撮合/合约/行情/扩展模块） |
 | [CUSTODY-FEATURES.md](CUSTODY-FEATURES.md) | Custody 功能列表（钱包/状态机/风控/Webhook/监控/管理 API） |
 | [PAYFIN-FEATURES.md](PAYFIN-FEATURES.md) | Payfin 功能列表（商户/订单/H5/入账/回调/结算/后台） |
-| [PAYFIN-ARCHITECTURE.md](PAYFIN-ARCHITECTURE.md) | Payfin 技术架构（分层/数据模型/核心流程/认证体系） |
+| [PAYFIN-TECH.md](PAYFIN-TECH.md) | Payfin 特有技术（分层/核心流程/认证体系） |
 | [TECH-STACK.md](TECH-STACK.md) | 通用后端技术基础（Go/Gin/GORM/decimal/Redis/部署模式） |
 | [EXCHANGE-TECH.md](EXCHANGE-TECH.md) | Exchange 特有技术（Actor 撮合/异步下单/JWT/WebSocket） |
 | [CUSTODY-TECH.md](CUSTODY-TECH.md) | Custody 特有技术（密码学/TRON 签名/扫描器/风控） |
@@ -50,7 +50,7 @@
 学习 Go 后端:      TECH-STACK.md → EXCHANGE-TECH.md → CUSTODY-TECH.md
 深入研究撮合:      EXCHANGE-TECH.md §一（Actor 模型）
 深入研究密码学:    CUSTODY-TECH.md §一（密钥/签名/加密）
-搭建支付系统:      PAYFIN-FEATURES.md → PAYFIN-ARCHITECTURE.md
+搭建支付系统:      PAYFIN-FEATURES.md → PAYFIN-TECH.md
 ```
 
 ## 技术栈速览
